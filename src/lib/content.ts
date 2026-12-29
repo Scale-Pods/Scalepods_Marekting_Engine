@@ -80,6 +80,14 @@ export const LINKEDIN_ACCOUNTS: { value: string; label: string }[] = [
   { value: 'company_page', label: 'ScalePods Page' },
 ]
 
+/** Short name for tiles and preview headers, so two copies of one post on different accounts can be
+ *  told apart. Null when the post isn't LinkedIn or carries no account. */
+export function linkedinAccountName(platform: string, account: string | undefined): string | null {
+  if (platform !== 'linkedin' || !account) return null
+  if (account === 'company_page') return 'Page'
+  return account.charAt(0).toUpperCase() + account.slice(1)
+}
+
 export interface ContentSlide {
   idx: number
   title: string

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Send, Clock, Loader2, Link2 } from 'lucide-react'
 import { useProfile, useApprovedItems, useScheduledPosts } from '../lib/queries'
 import { PageHeader, Badge, EmptyState, Spinner } from '../components/ui'
-import { PostTile, PostPreviewModal, ActivityPreviewModal, ReadyPreviewActions, ContentTypeChip, postStatusMeta, TimeBadge } from '../components/postPreview'
+import { PostTile, PostPreviewModal, ActivityPreviewModal, ReadyPreviewActions, ContentTypeChip, LinkedInAccountChip, postStatusMeta, TimeBadge } from '../components/postPreview'
 import { isStuckPublishing } from '../lib/publishing'
 
 const ACTIVITY_FILTERS = ['all', 'published', 'scheduled', 'failed'] as const
@@ -114,15 +114,18 @@ export default function Publishing() {
                 placeholder={item.title || item.body?.slice(0, 80)}
                 topRight={<ContentTypeChip type={item.content_type} />}
                 bottomLeft={
-                  groupSize > 1 ? (
-                    <span
-                      className="flex items-center gap-1 text-[10px] font-semibold text-white rounded-full px-1.5 py-0.5"
-                      style={{ background: 'rgba(0,0,0,0.6)' }}
-                      title={`Posted together with ${groupSize - 1} other platform${groupSize > 2 ? 's' : ''}`}
-                    >
-                      <Link2 size={10} /> {groupSize}
-                    </span>
-                  ) : undefined
+                  <span className="flex items-center gap-1">
+                    {groupSize > 1 && (
+                      <span
+                        className="flex items-center gap-1 text-[10px] font-semibold text-white rounded-full px-1.5 py-0.5"
+                        style={{ background: 'rgba(0,0,0,0.6)' }}
+                        title={`Created together with ${groupSize - 1} other post${groupSize > 2 ? 's' : ''}`}
+                      >
+                        <Link2 size={10} /> {groupSize}
+                      </span>
+                    )}
+                    <LinkedInAccountChip platform={item.platform} account={item.metadata?.linkedin_account} />
+                  </span>
                 }
                 bottomRight={<TimeBadge time={item.created_at} />}
                 onClick={() => setReadyPreviewIndex(i)}
@@ -175,6 +178,7 @@ export default function Publishing() {
                         style={{ filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.7))' }}
                       />
                     }
+                    bottomLeft={<LinkedInAccountChip platform={p.platform} account={p.content_items?.metadata?.linkedin_account} />}
                     bottomRight={<TimeBadge time={p.published_at || p.created_at} />}
                     onClick={() => setPreviewIndex(i)}
                   />
@@ -192,7 +196,12 @@ export default function Publishing() {
           hashtags={readyItem.metadata?.hashtags}
           platform={readyItem.platform}
           caption={readyItem.body}
-          headerExtra={<ContentTypeChip type={readyItem.content_type} />}
+          headerExtra={
+            <>
+              <ContentTypeChip type={readyItem.content_type} />
+              <LinkedInAccountChip platform={readyItem.platform} account={readyItem.metadata?.linkedin_account} />
+            </>
+          }
           footer={<ReadyPreviewActions item={readyItem} onDone={() => { setReadyPreviewIndex(null); setAwaitingSync(true) }} />}
           onClose={() => setReadyPreviewIndex(null)}
           hasPrev={(readyPreviewIndex ?? 0) > 0}

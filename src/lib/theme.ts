@@ -58,7 +58,9 @@ export interface ComposerDraft {
    *  building each one separately. PDF and Story stay single-platform (no cross-platform
    *  equivalent for either), so this only ever has >1 entry for image/carousel/video posts. */
   platforms: string[]
-  linkedinAccount: string
+  linkedinAccounts?: string[]
+  /** Drafts saved before several accounts could be picked. */
+  linkedinAccount?: string
   /** Off by default: the same caption/hashtags go to every selected platform. On: each platform
    *  gets its own editable caption+hashtags, seeded from the shared one when first switched on. */
   perPlatformCaption: boolean

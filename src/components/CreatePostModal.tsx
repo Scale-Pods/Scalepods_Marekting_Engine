@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Send, CheckCircle2, X, RotateCcw, FileText, ChevronDown, Clock } from 'lucide-react'
+import { Send, CheckCircle2, X, RotateCcw, FileText } from 'lucide-react'
 import { getComposerDraft, saveComposerDraft, clearComposerDraft } from '../lib/theme'
 import { createManualItem, LINKEDIN_ACCOUNTS, type ContentSlide, type ContentItem } from '../lib/content'
 import { triggerPublish } from '../lib/publishing'
@@ -13,36 +12,8 @@ import AssetUploader from './AssetUploader'
 import { renderPdfPages } from '../lib/pdfPreview'
 import { InstagramOptionsSection, emptyInstagramDraft, mentionUsernames, toInstagramMetadata, type InstagramDraft } from './InstagramOptions'
 import { captionWithMentions } from '../lib/instagramMentions'
-
-// One flat list of every real half-hour mark the ScalePods · Publishing Scheduler actually polls
-// at (every 30 min) — "12:00 AM".."11:30 PM", 48 entries. A native <input type="time"> (or a
-// native <select>) can't be trusted for this: its `step` only constrains keyboard increments, not
-// what its own popup lists (confirmed live: minutes still showed 00,01,02...), and on
-// Windows/Chrome that popup is an OS-level window that isn't clipped to the browser at all
-// (confirmed live via screenshot — it rendered through the address bar). ScheduleTimeSelect below
-// is a single Buffer-style scrollable list (per the user's own reference, publish.buffer.com) —
-// one clock-icon trigger showing the picked time, one dropdown, 12-hour labels for readability,
-// values stored/compared as 24h "HH:MM" so the rest of the composer's date-math is untouched.
-const SCHEDULE_TIMES = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).flatMap((h) => [`${h}:00`, `${h}:30`])
-
-// A slot has to be at least this far ahead to be offered. The scheduler only wakes on :00/:30, and
-// saving the post takes a few seconds, so a slot 1-2 minutes away could be missed until the next tick.
-const SCHEDULE_LEAD_MS = 5 * 60_000
-
-/** Today as YYYY-MM-DD in the browser's own timezone (not UTC — `toISOString` would flip the
- *  date around midnight for anyone east of Greenwich, e.g. IST). */
-function localDateString(d = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-/** The half-hour marks still bookable on `date`: all 48 for a future day, only the ones past
- *  now + the lead time for today, none for a day already gone. */
-function availableTimes(date: string): string[] {
-  if (!date) return SCHEDULE_TIMES
-  const cutoff = Date.now() + SCHEDULE_LEAD_MS
-  return SCHEDULE_TIMES.filter((t) => new Date(`${date}T${t}`).getTime() > cutoff)
-}
+import ScheduleTimeSelect from './ScheduleTimeSelect'
+import { availableTimes, localDateString } from '../lib/scheduleTimes'
 
 // X's standard (non-Premium) character limit — the ScalePods X account isn't on Premium, so this
 // is the real ceiling Buffer/X will enforce. Mirrors the exact text the Publishing Engine's
@@ -52,132 +23,6 @@ const X_CHAR_LIMIT = 280
 function xLength(bodyText: string, hashtagsList: string[]): number {
   const tags = hashtagsList.map((h) => `#${h}`).join(' ')
   return `${bodyText}\n\n${tags}`.length
-}
-
-function formatTime12h(hhmm: string): string {
-  const match = /^(\d{2}):(\d{2})$/.exec(hhmm)
-  if (!match) return hhmm
-  const h = Number(match[1])
-  const period = h < 12 ? 'AM' : 'PM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${h12}:${match[2]} ${period}`
-}
-
-/** Portaled to document.body for the same reason Modal (ui.tsx) is: a positioned element inside
- *  this modal's own panel (backdrop-filter establishes a containing block) would otherwise be
- *  clipped to that panel's box instead of the viewport. Position + max-height are computed from
- *  the trigger's real bounding rect on open, so the list always fits in whichever direction
- *  (above/below) actually has room, scrolling internally rather than ever escaping the window —
- *  same positioning engine as the split HH/MM version, just one list instead of two. */
-function ScheduleTimeSelect({ value, date, onChange }: { value: string; date: string; onChange: (value: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
-
-  function openDropdown() {
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (!rect) return
-    const GAP = 4
-    const DESIRED = 280
-    const spaceBelow = window.innerHeight - rect.bottom - GAP
-    const spaceAbove = rect.top - GAP
-    const openBelow = spaceBelow >= 160 || spaceBelow >= spaceAbove
-    setPos(
-      openBelow
-        ? { left: rect.left, width: rect.width, top: rect.bottom + GAP, maxHeight: Math.max(120, Math.min(DESIRED, spaceBelow)) }
-        : { left: rect.left, width: rect.width, bottom: window.innerHeight - rect.top + GAP, maxHeight: Math.max(120, Math.min(DESIRED, spaceAbove)) },
-    )
-    setOpen(true)
-  }
-
-  // Bring the currently-selected time into view (centered, like Buffer's own list) instead of
-  // stranding the view at 12:00 AM every time this reopens.
-  useEffect(() => {
-    if (!open) return
-    listRef.current?.querySelector('[data-selected="true"]')?.scrollIntoView({ block: 'center' })
-  }, [open])
-
-  // Closes on a scroll of the PAGE behind the dropdown (so it doesn't end up floating away from
-  // its trigger) — deliberately NOT on a scroll inside the dropdown's own list. `capture: true`
-  // on window means this fires for every scroll event in the document, including the list's own
-  // internal overflow-y: auto; without the target check below, scrolling the list closed it
-  // instead of scrolling it (confirmed live — the exact bug reported).
-  useEffect(() => {
-    if (!open) return
-    const close = (e: Event) => {
-      if (e.target instanceof Node && listRef.current?.contains(e.target)) return
-      setOpen(false)
-    }
-    window.addEventListener('scroll', close, true)
-    window.addEventListener('resize', close)
-    return () => {
-      window.removeEventListener('scroll', close, true)
-      window.removeEventListener('resize', close)
-    }
-  }, [open])
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => (open ? setOpen(false) : openDropdown())}
-        className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium"
-        style={{
-          border: `1px solid ${value ? 'var(--accent-green)' : 'var(--border-subtle)'}`,
-          background: value ? 'rgba(177, 217, 151, 0.08)' : 'var(--fill-tertiary)',
-          color: value ? 'var(--accent-green)' : 'var(--text-secondary)',
-        }}
-      >
-        <Clock size={13} />
-        {value ? formatTime12h(value) : 'Pick a time'}
-        <ChevronDown size={12} className="text-muted" />
-      </button>
-      {open && pos && createPortal(
-        <>
-          <div className="fixed inset-0 z-50" onClick={() => setOpen(false)} />
-          <div
-            ref={listRef}
-            className="fixed z-50 rounded-lg overflow-y-auto py-1"
-            style={{
-              left: pos.left, minWidth: Math.max(pos.width, 140), top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight,
-              // A real opaque surface, not --fill-secondary (only 10% white/6% black tint —
-              // meant for a subtle highlight sitting ON TOP of an already-solid background, not
-              // as a standalone floating panel's own fill). Confirmed live: with fill-secondary
-              // the page content behind it (the red validation line, in this case) showed clean
-              // through the list, reading as "transparent, not looking good". --bg-card is this
-              // codebase's own established solid token for exactly this — see the native
-              // <select> `option` background rule a few lines up in index.css.
-              background: 'var(--bg-card)', border: '1px solid var(--border-subtle)',
-              boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
-            }}
-          >
-            {availableTimes(date).length === 0 && (
-              <div className="px-3 py-2 text-xs text-muted">No time slots left on this date — pick a later day.</div>
-            )}
-            {availableTimes(date).map((t) => (
-              <button
-                key={t}
-                type="button"
-                data-selected={t === value}
-                onClick={() => { onChange(t); setOpen(false) }}
-                className="block w-full text-left px-3 py-1.5 text-xs"
-                style={{
-                  background: t === value ? 'var(--accent-green)' : 'transparent',
-                  color: t === value ? 'var(--bg-primary)' : 'var(--text-primary)',
-                  fontWeight: t === value ? 600 : 400,
-                }}
-              >
-                {formatTime12h(t)}
-              </button>
-            ))}
-          </div>
-        </>,
-        document.body,
-      )}
-    </>
-  )
 }
 
 export default function CreatePostModal({
@@ -205,17 +50,15 @@ export default function CreatePostModal({
   // separately. PDF and Story stay single-platform (no other connected platform has an
   // equivalent), enforced by the effects below rather than by restricting the picker itself.
   const [platforms, setPlatforms] = useState<string[]>(restored?.platforms ?? ['instagram'])
-  // Coerced against the current list rather than trusted verbatim: a draft saved before an
-  // account was removed from LINKEDIN_ACCOUNTS still carries the old value, and the <select>
-  // below has no matching <option> for it — the browser then *displays* the first account while
-  // state still holds the removed one, so the post would publish as the removed account the user
-  // can no longer even see. Falling back to a real option keeps what's shown and what's sent
-  // the same thing.
-  const [linkedinAccount, setLinkedinAccount] = useState(() =>
-    LINKEDIN_ACCOUNTS.some((a) => a.value === restored?.linkedinAccount)
-      ? (restored?.linkedinAccount as string)
-      : LINKEDIN_ACCOUNTS[0].value,
-  )
+  // One or more accounts; each gets its own post. Filtered against the current list rather than
+  // trusted verbatim: a draft saved before an account was removed from LINKEDIN_ACCOUNTS would
+  // otherwise keep publishing as an account the user can no longer see. Older drafts stored a
+  // single `linkedinAccount`.
+  const [linkedinAccounts, setLinkedinAccounts] = useState<string[]>(() => {
+    const saved = restored?.linkedinAccounts ?? (restored?.linkedinAccount ? [restored.linkedinAccount] : [])
+    const known = saved.filter((v) => LINKEDIN_ACCOUNTS.some((a) => a.value === v))
+    return known.length ? known : [LINKEDIN_ACCOUNTS[0].value]
+  })
   // Off by default: one caption/hashtag pair goes to every selected platform. On: each platform
   // gets its own editable caption+hashtags (seeded from the shared ones the first time it's
   // edited) — only reachable/relevant with 2+ platforms selected.
@@ -310,7 +153,7 @@ export default function CreatePostModal({
   // Excluded for the Buffer-routed Company Page: Buffer has no native Document post type (it
   // throws server-side rather than silently drop it), even though LinkedIn's own composer offers
   // PDF documents for a Page — that's LinkedIn's native API, which this account doesn't use yet.
-  const supportsPdfSingle = platforms.length === 1 && hasLinkedin && linkedinAccount !== 'company_page'
+  const supportsPdfSingle = platforms.length === 1 && hasLinkedin && !linkedinAccounts.includes('company_page')
   // YouTube only supports Shorts through this composer — there's no photo/text post type for
   // it, so unlike Facebook it isn't a Photo/Video choice, it's just always video.
   const forcedVideo = platforms.includes('youtube')
@@ -406,6 +249,13 @@ export default function CreatePostModal({
     if (!supportsCommentAutomation && commentAutomationEnabled) setCommentAutomationEnabled(false)
   }, [supportsCommentAutomation, commentAutomationEnabled])
 
+  // One entry per post a save creates: one per platform, and LinkedIn once per chosen account.
+  const targets = platforms.flatMap((platform) =>
+    platform === 'linkedin'
+      ? linkedinAccounts.map((account) => ({ platform, account: account as string | null }))
+      : [{ platform, account: null as string | null }],
+  )
+
   const scheduling = when === 'date'
   // Built from the date+time inputs as LOCAL time (no trailing Z), then converted to an
   // absolute UTC instant — the browser is the only place that knows the composer's timezone.
@@ -431,19 +281,19 @@ export default function CreatePostModal({
   useEffect(() => {
     if (done) return
     saveComposerDraft({
-      platforms, linkedinAccount, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat,
+      platforms, linkedinAccounts, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat,
       caption, hashtagsInput, cta, commentAutomationEnabled, commentKeyword, commentDmMessage, commentAssetUrl,
       followGateEnabled, followGateMessage, followGateButtonText, followGateNotFollowingMessage,
       publicReplyEnabled, publicReplyMessage, instagram,
       when, scheduledDate, scheduledTime,
     })
-  }, [done, platforms, linkedinAccount, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat, caption, hashtagsInput, cta, commentAutomationEnabled, commentKeyword, commentDmMessage, commentAssetUrl, followGateEnabled, followGateMessage, followGateButtonText, followGateNotFollowingMessage, publicReplyEnabled, publicReplyMessage, instagram, when, scheduledDate, scheduledTime])
+  }, [done, platforms, linkedinAccounts, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat, caption, hashtagsInput, cta, commentAutomationEnabled, commentKeyword, commentDmMessage, commentAssetUrl, followGateEnabled, followGateMessage, followGateButtonText, followGateNotFollowingMessage, publicReplyEnabled, publicReplyMessage, instagram, when, scheduledDate, scheduledTime])
 
   function discardDraft() {
     clearComposerDraft()
     setDraftRestored(false)
     setPlatforms(['instagram'])
-    setLinkedinAccount(LINKEDIN_ACCOUNTS[0].value)
+    setLinkedinAccounts([LINKEDIN_ACCOUNTS[0].value])
     setPerPlatformCaption(false)
     setCaptionOverrides({})
     setImages([])
@@ -505,9 +355,9 @@ export default function CreatePostModal({
       // now/Schedule, the Publishing Engine's per-platform branches, etc). Tagged with a shared
       // group id only when there's actually more than one, so a normal single-platform post's
       // metadata looks exactly like it always has.
-      const crosspostGroupId = platforms.length > 1 ? crypto.randomUUID() : null
+      const crosspostGroupId = targets.length > 1 ? crypto.randomUUID() : null
       const createdItems: ContentItem[] = []
-      for (const p of platforms) {
+      for (const { platform: p, account } of targets) {
         const useOverride = isMultiPlatform && perPlatformCaption
         const pCaption = useOverride ? (captionOverrides[p]?.caption ?? caption) : caption
         const pHashtagsInput = useOverride ? (captionOverrides[p]?.hashtagsInput ?? hashtagsInput) : hashtagsInput
@@ -533,7 +383,7 @@ export default function CreatePostModal({
           scheduledDate: scheduling && scheduledDate ? scheduledDate : null,
           scheduledTime: scheduling && scheduledTime ? scheduledTime : null,
           scheduledAt: targetInstant ? targetInstant.toISOString() : null,
-          linkedinAccount: p === 'linkedin' ? linkedinAccount : null,
+          linkedinAccount: account,
           facebookVideoKind: p === 'facebook' && mediaKind === 'video' ? facebookVideoKind : null,
           crosspostGroupId,
           // Instagram-only, and only on the Instagram sibling when cross-posting. Null (nothing
@@ -582,14 +432,14 @@ export default function CreatePostModal({
   }
 
   if (done) {
-    const n = platforms.length
+    const n = targets.length
     return (
       <Modal title={n > 1 ? 'Posts created' : 'Post created'} onClose={onCreated}>
         <div className="flex flex-col items-center text-center gap-3 py-4">
           <CheckCircle2 size={32} className="text-sage" />
           <div className="font-medium">{targetInstant ? 'Scheduled' : 'Sent to Publishing'}</div>
           <p className="text-secondary text-sm max-w-xs">
-            {n > 1 && `Created ${n} posts (one per platform) sharing this media. `}
+            {n > 1 && `Created ${n} posts (one per platform and account) sharing this media. `}
             {targetInstant
               ? `${n > 1 ? 'They are' : 'Your post is'} scheduled for ${targetInstant.toLocaleString()} and will publish automatically. You can see ${n > 1 ? 'them' : 'it'} under Publishing → Scheduled.`
               : `${n > 1 ? 'They are' : 'Your post is'} saved and ready — head to Publishing to post ${n > 1 ? 'them' : 'it'} now or schedule ${n > 1 ? 'them' : 'it'}.`}
@@ -671,24 +521,45 @@ export default function CreatePostModal({
             </div>
             {isMultiPlatform && (
               <p className="text-muted text-xs mt-1.5">
-                Posting to {platforms.length} platforms at once — one post is created for each, sharing this media.
+                Posting to {platforms.length} platforms at once — {targets.length} posts will be created, sharing this media.
               </p>
             )}
           </div>
 
           {hasLinkedin && (
             <div>
-              <label className="label">LinkedIn account</label>
-              <select
-                className="input mt-1.5"
-                value={linkedinAccount}
-                onChange={(e) => setLinkedinAccount(e.target.value)}
-              >
-                {LINKEDIN_ACCOUNTS.map((a) => (
-                  <option key={a.value} value={a.value}>{a.label}</option>
-                ))}
-              </select>
-              {linkedinAccount === 'company_page' && (
+              <div className="label mb-2">LinkedIn account{linkedinAccounts.length > 1 ? 's' : ''}</div>
+              <div className="flex gap-2 flex-wrap">
+                {LINKEDIN_ACCOUNTS.map((a) => {
+                  const active = linkedinAccounts.includes(a.value)
+                  return (
+                    <button
+                      key={a.value}
+                      type="button"
+                      aria-pressed={active}
+                      // The last one can't be unticked: a LinkedIn post needs an account.
+                      onClick={() => setLinkedinAccounts((prev) =>
+                        !active ? [...prev, a.value] : prev.length > 1 ? prev.filter((v) => v !== a.value) : prev,
+                      )}
+                      className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+                      style={{
+                        border: `1px solid ${active ? 'var(--accent-green)' : 'var(--border-subtle)'}`,
+                        background: active ? 'rgba(177, 217, 151, 0.08)' : 'var(--fill-tertiary)',
+                        color: active ? 'var(--accent-green)' : 'var(--text-secondary)',
+                      }}
+                    >
+                      {active && <CheckCircle2 size={13} />}
+                      {a.label}
+                    </button>
+                  )
+                })}
+              </div>
+              {linkedinAccounts.length > 1 && (
+                <p className="text-muted text-xs mt-1.5">
+                  One post is created for each account, with the same text and media.
+                </p>
+              )}
+              {linkedinAccounts.includes('company_page') && (
                 <p className="text-muted text-xs mt-1.5">
                   Page posting now goes out via Buffer (LinkedIn's own Community Management API is
                   still pending approval) — needs a Buffer credential + channel set up in n8n

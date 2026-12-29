@@ -237,7 +237,7 @@ const MANUAL_GROUPS: { section: string; blurb: string; entries: ManualEntry[] }[
         steps: [
           'Click any day to create a post for that date.',
           'Click an existing post to open it, then view, schedule or edit it there.',
-          'For LinkedIn, pick which account it goes out as — Adnan, Raunak, or the ScalePods Page. The Page publishes via Buffer instead of LinkedIn directly (LinkedIn\'s own Company Page API is still pending approval), so it can\'t do a PDF/Document post — that option only shows up for Adnan\'s or Raunak\'s account.',
+          'For LinkedIn, pick the account it goes out as, or tick more than one to create a separate post for each with the same text and media — Adnan, Raunak, or the ScalePods Page. The Page publishes via Buffer instead of LinkedIn directly (LinkedIn\'s own Company Page API is still pending approval), so it can\'t do a PDF/Document post — that option only shows up for Adnan\'s or Raunak\'s account.',
           'X posts also go out via Buffer (the same account already connected for the LinkedIn Page) — plain text, image, or video, no carousel (X has no slide-by-slide post type). A character counter warns before you go over X\'s 280-character limit.',
         ],
         tip: 'This is a view across the whole pipeline, so a post can show up here before it has been approved.',
@@ -253,7 +253,7 @@ const MANUAL_GROUPS: { section: string; blurb: string; entries: ManualEntry[] }[
           '"Ready to publish" lists everything approved and waiting.',
           'Open a post, then either "Post now" or "Schedule" it for the AI-predicted best time.',
           'Watch "Recent activity" for the live status, the link to the published post, and any error message. A scheduled post that\'s been "Publishing…" for over 10 minutes with nothing recorded shows as "Stuck" instead — a sign it likely didn\'t go out; contact support rather than assume it\'s live.',
-          'A scheduled post can still be edited or cancelled from Recent activity before it fires.',
+          'A scheduled post can still be changed before it goes out: open it in Recent activity (or on the Calendar) to "Reschedule" it to a new date and time, "Edit" its text, or "Cancel schedule".',
           'Setting a target date in Create Post: pick the day, then a half-hour time. Past days are greyed out in the date box, and when you pick today only the times still ahead (at least 5 minutes from now) are listed.',
           'Facebook takes a text post, one photo, several photos (a multi-photo post), or a video. When you pick a video and Facebook is selected, choose "Reel" (vertical, up to 90 seconds) or a plain "Video" beside it.',
           'Instagram options in Create Post (image, carousel or Reel): tick "Add AI Label" when the post has realistic AI-generated or altered media; Instagram then shows its "AI info" label. It is off unless you tick it.',

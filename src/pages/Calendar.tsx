@@ -6,7 +6,7 @@ import type { ContentItem, ContentStatus } from '../lib/content'
 import { PageHeader, Badge, Button, EmptyState, Spinner, Modal } from '../components/ui'
 import { PlatformBadge } from '../components/mediaUi'
 import {
-  PostTile, PostPreviewModal, ActivityPreviewModal, ReadyPreviewActions, ContentTypeChip, postStatusMeta,
+  PostTile, PostPreviewModal, ActivityPreviewModal, ReadyPreviewActions, ContentTypeChip, LinkedInAccountChip, postStatusMeta,
 } from '../components/postPreview'
 import { isStuckPublishing, type ScheduledPost } from '../lib/publishing'
 import CreatePostModal from '../components/CreatePostModal'
@@ -349,6 +349,7 @@ export default function Calendar() {
             <>
               <Badge tone={ITEM_STATUS_TONE[activeItem.status]} className="capitalize">{activeItem.status.replace(/_/g, ' ')}</Badge>
               <ContentTypeChip type={activeItem.content_type} />
+              <LinkedInAccountChip platform={activeItem.platform} account={activeItem.metadata?.linkedin_account} />
             </>
           }
           footer={

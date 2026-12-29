@@ -86,6 +86,31 @@ export function isStuckPublishing(post: Pick<ScheduledPost, 'status' | 'schedule
   return Date.now() - new Date(since).getTime() > 10 * 60 * 1000
 }
 
+/**
+ * Moves a still-waiting scheduled post to a new time. The scheduler picks posts by
+ * scheduled_posts.scheduled_time, so that column is what actually moves it; the content item's own
+ * date fields are kept in step so "Ready to publish" and Calendar agree if it is later cancelled.
+ * Only a row that is still 'scheduled' is changed: once the scheduler has claimed it, it is too late.
+ */
+export async function rescheduleScheduledPost(post: ScheduledPost, at: Date, date: string, time: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('scheduled_posts')
+    .update({ scheduled_time: at.toISOString() })
+    .eq('id', post.id)
+    .eq('status', 'scheduled')
+    .select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('This post is already being published, so it can no longer be rescheduled.')
+  if (!post.content_item_id) return
+  const { data: existing, error: fetchErr } = await supabase.from('content_items').select('metadata').eq('id', post.content_item_id).single()
+  if (fetchErr) throw fetchErr
+  const { error: itemErr } = await supabase
+    .from('content_items')
+    .update({ scheduled_date: date, metadata: { ...(existing?.metadata ?? {}), scheduled_at: at.toISOString(), scheduled_time: time } })
+    .eq('id', post.content_item_id)
+  if (itemErr) throw itemErr
+}
+
 /** Fires the Publishing Engine (M9). scheduleNow=true posts immediately; false uses AI best-time scheduling. */
 export async function triggerPublish(itemId: string, scheduleNow: boolean): Promise<void> {
   if (!PUBLISHING_ENABLED) throw new Error('Publishing is disabled (PUBLISHING_ENABLED=false)')

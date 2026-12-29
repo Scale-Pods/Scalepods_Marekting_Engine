@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Eye, X, ChevronLeft, ChevronRight, CheckCircle2, Clock, Loader2, XCircle, Pencil, Ban, Check, ExternalLink, Send, Play, Trash2, FileText, MessageCircle } from 'lucide-react'
+import { Eye, X, ChevronLeft, ChevronRight, CheckCircle2, Clock, Loader2, XCircle, Pencil, Ban, Check, ExternalLink, Send, Play, Trash2, FileText, MessageCircle, CalendarClock } from 'lucide-react'
 import { PlatformBadge } from './mediaUi'
 import { Badge, Button } from './ui'
 import { useToast, toastMessage } from './Toast'
-import { cancelScheduledPost, editScheduledPost, isStuckPublishing, saveCommentAutomation, triggerPublish, type ScheduledPost } from '../lib/publishing'
-import { PUBLISHING_ENABLED, deleteContentItem, type CommentAutomation, type ContentItem, type ContentSlide } from '../lib/content'
+import { cancelScheduledPost, editScheduledPost, isStuckPublishing, rescheduleScheduledPost, saveCommentAutomation, triggerPublish, type ScheduledPost } from '../lib/publishing'
+import { PUBLISHING_ENABLED, deleteContentItem, linkedinAccountName, type CommentAutomation, type ContentItem, type ContentSlide } from '../lib/content'
 import { renderPdfPages } from '../lib/pdfPreview'
 import { relativeTime } from '../lib/time'
 import AssetUploader from './AssetUploader'
 import EditLivePostModal from './editLivePost'
+import ScheduleTimeSelect from './ScheduleTimeSelect'
+import { availableTimes, localDateString } from '../lib/scheduleTimes'
 import { useAuth } from '../lib/auth'
 import { isAdminRole } from '../lib/team'
 import { editBlockReason } from '../lib/postEdits'
@@ -66,6 +68,17 @@ export function ContentTypeChip({ type }: { type: string }) {
       style={{ background: typeColor(type) }}
     >
       {type.replace(/_/g, ' ')}
+    </span>
+  )
+}
+
+/** Which LinkedIn account a post goes out as. Renders nothing for other platforms. */
+export function LinkedInAccountChip({ platform, account }: { platform: string; account?: string }) {
+  const name = linkedinAccountName(platform, account)
+  if (!name) return null
+  return (
+    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full text-white" style={{ background: '#0A66C2' }}>
+      {name}
     </span>
   )
 }
@@ -269,6 +282,7 @@ export function PostPreviewModal({
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose()
+      else if (e.target instanceof HTMLElement && e.target.closest('input, textarea, select')) return
       else if (e.key === 'ArrowLeft' && hasPrev && onPrev) onPrev()
       else if (e.key === 'ArrowRight' && hasNext && onNext) onNext()
     }
@@ -671,6 +685,39 @@ export function ActivityPreviewModal({
   const [body, setBody] = useState(post.caption ?? '')
   const [saving, setSaving] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  // Holds the id of the post being rescheduled, so stepping to another post leaves the mode.
+  const [reschedulingId, setReschedulingId] = useState<string | null>(null)
+  const [newDate, setNewDate] = useState('')
+  const [newTime, setNewTime] = useState('')
+  const [moving, setMoving] = useState(false)
+  const rescheduling = reschedulingId === post.id && post.status === 'scheduled'
+
+  function startReschedule() {
+    const current = post.scheduled_time ? new Date(post.scheduled_time) : null
+    const date = current && current.getTime() > Date.now() ? localDateString(current) : ''
+    const time = current ? `${String(current.getHours()).padStart(2, '0')}:${String(current.getMinutes()).padStart(2, '0')}` : ''
+    setNewDate(date)
+    setNewTime(date && availableTimes(date).includes(time) ? time : '')
+    setEditingAutomation(false)
+    setReschedulingId(post.id)
+  }
+
+  async function onReschedule() {
+    // Re-checked at save time: a slot can slip into the past while the picker is open.
+    if (!newDate || !availableTimes(newDate).includes(newTime)) return toast.error('Pick a date and a time in the future.')
+    const at = new Date(`${newDate}T${newTime}`)
+    setMoving(true)
+    try {
+      await rescheduleScheduledPost(post, at, newDate, newTime)
+      toast.success(`Rescheduled for ${at.toLocaleString()}`)
+      setReschedulingId(null)
+      onChanged()
+    } catch (err) {
+      toast.error(toastMessage(err, 'Could not reschedule this post'))
+    } finally {
+      setMoving(false)
+    }
+  }
 
   function startEdit() {
     setTitle(post.title ?? '')
@@ -724,7 +771,12 @@ export function ActivityPreviewModal({
       slides={post.content_items?.metadata?.slides}
       platform={post.platform}
       caption={editing || editingAutomation ? undefined : post.caption || post.title}
-      headerExtra={<Badge tone={meta.tone}>{meta.label}</Badge>}
+      headerExtra={
+        <>
+          <Badge tone={meta.tone}>{meta.label}</Badge>
+          <LinkedInAccountChip platform={post.platform} account={post.content_items?.metadata?.linkedin_account} />
+        </>
+      }
       body={
         editingAutomation ? (
           <CommentAutomationEditor
@@ -772,6 +824,26 @@ export function ActivityPreviewModal({
                 </div>
               )
             })()}
+            {rescheduling && (
+              <div className="space-y-2">
+                <div className="label !mb-0">New date and time</div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="date"
+                    className="input !w-auto !py-1.5 text-xs"
+                    value={newDate}
+                    min={localDateString()}
+                    onChange={(e) => {
+                      setNewDate(e.target.value)
+                      if (!availableTimes(e.target.value).includes(newTime)) setNewTime('')
+                    }}
+                    aria-label="New publish date"
+                  />
+                  <ScheduleTimeSelect value={newTime} date={newDate} onChange={setNewTime} />
+                </div>
+                <p className="text-muted text-xs">Times are in your timezone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
+              </div>
+            )}
             {post.error && <div className="text-terracotta text-xs">{post.error}</div>}
             {stuck && !post.error && (
               <div className="text-terracotta text-xs">
@@ -794,7 +866,20 @@ export function ActivityPreviewModal({
           </div>
         ) : (
           <div className="space-y-2 w-full">
-            {post.status === 'scheduled' ? (
+            {rescheduling ? (
+              <div className="flex gap-2 w-full">
+                <Button className="flex-1 justify-center !py-2 text-xs" loading={moving} disabled={!newDate || !newTime} onClick={onReschedule}>
+                  <Check size={13} /> Save new time
+                </Button>
+                <Button variant="ghost" className="flex-1 justify-center !py-2 text-xs" disabled={moving} onClick={() => setReschedulingId(null)}>
+                  <X size={13} /> Back
+                </Button>
+              </div>
+            ) : post.status === 'scheduled' ? (
+              <>
+              <Button className="w-full justify-center !py-2 text-xs" onClick={startReschedule}>
+                <CalendarClock size={13} /> Reschedule
+              </Button>
               <div className="flex gap-2 w-full">
                 <Button variant="ghost" className="flex-1 justify-center !py-2 text-xs" onClick={startEdit}>
                   <Pencil size={13} /> Edit
@@ -809,6 +894,7 @@ export function ActivityPreviewModal({
                   <Ban size={13} /> Cancel schedule
                 </Button>
               </div>
+              </>
             ) : post.post_url ? (
               <a href={post.post_url} target="_blank" rel="noreferrer" className="btn-primary w-full !py-2 text-xs justify-center">
                 View live <ExternalLink size={13} />
