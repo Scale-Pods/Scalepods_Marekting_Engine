@@ -11,6 +11,7 @@ import { PlatformBadge, PlatformMockup, CarouselViewer, PLATFORM_OPTIONS, PLATFO
 import { PostPreviewModal } from './postPreview'
 import AssetUploader from './AssetUploader'
 import { renderPdfPages } from '../lib/pdfPreview'
+import { InstagramOptionsSection, emptyInstagramDraft, toInstagramMetadata, type InstagramDraft } from './InstagramOptions'
 
 // One flat list of every real half-hour mark the ScalePods · Publishing Scheduler actually polls
 // at (every 30 min) — "12:00 AM".."11:30 PM", 48 entries. A native <input type="time"> (or a
@@ -274,6 +275,9 @@ export default function CreatePostModal({
   // the comment for anyone reading it, e.g. "Sent! Check your DMs".
   const [publicReplyEnabled, setPublicReplyEnabled] = useState(restored?.publicReplyEnabled ?? false)
   const [publicReplyMessage, setPublicReplyMessage] = useState(restored?.publicReplyMessage ?? 'Sent! ✅ Check your DMs 📩')
+  // Instagram-only: "Add AI Label" + native "Tag people" (see InstagramOptions.tsx). Saved with the
+  // draft; older drafts have none and start from "off / no tags".
+  const [instagram, setInstagram] = useState<InstagramDraft>(() => restored?.instagram ?? emptyInstagramDraft())
   const [when, setWhen] = useState<'now' | 'date'>(restored?.when ?? (initialDate ? 'date' : 'now'))
   const [scheduledDate, setScheduledDate] = useState(restored?.scheduledDate ?? initialDate ?? '')
   const [scheduledTime, setScheduledTime] = useState(restored?.scheduledTime ?? '')
@@ -321,6 +325,9 @@ export default function CreatePostModal({
   // Instagram-only for now — the same Private Replies mechanism exists for Facebook Pages but
   // that branch isn't built yet.
   const supportsCommentAutomation = hasInstagram && postFormat !== 'story'
+  // AI label + tag people: feed image, carousel and Reel. Not Stories (Meta doesn't document the AI
+  // label for Stories, and Stories are kept out of v1) and not PDFs (LinkedIn-only).
+  const supportsInstagramOptions = hasInstagram && postFormat !== 'story' && mediaKind !== 'pdf'
   // Guards the *adding* direction — without this, checking an incompatible platform while e.g. a
   // carousel is already active wouldn't get dropped by anything (the drop effects below only
   // fire when media/format changes, not when the platform selection changes), so the carousel
@@ -421,10 +428,10 @@ export default function CreatePostModal({
       platforms, linkedinAccount, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat,
       caption, hashtagsInput, cta, commentAutomationEnabled, commentKeyword, commentDmMessage, commentAssetUrl,
       followGateEnabled, followGateMessage, followGateButtonText, followGateNotFollowingMessage,
-      publicReplyEnabled, publicReplyMessage,
+      publicReplyEnabled, publicReplyMessage, instagram,
       when, scheduledDate, scheduledTime,
     })
-  }, [done, platforms, linkedinAccount, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat, caption, hashtagsInput, cta, commentAutomationEnabled, commentKeyword, commentDmMessage, commentAssetUrl, followGateEnabled, followGateMessage, followGateButtonText, followGateNotFollowingMessage, publicReplyEnabled, publicReplyMessage, when, scheduledDate, scheduledTime])
+  }, [done, platforms, linkedinAccount, perPlatformCaption, captionOverrides, images, mediaKind, videoUrl, facebookVideoKind, pdfUrl, postFormat, caption, hashtagsInput, cta, commentAutomationEnabled, commentKeyword, commentDmMessage, commentAssetUrl, followGateEnabled, followGateMessage, followGateButtonText, followGateNotFollowingMessage, publicReplyEnabled, publicReplyMessage, instagram, when, scheduledDate, scheduledTime])
 
   function discardDraft() {
     clearComposerDraft()
@@ -451,6 +458,7 @@ export default function CreatePostModal({
     setFollowGateNotFollowingMessage("It looks like you haven't followed yet. Please follow us and then tap the button again.")
     setPublicReplyEnabled(false)
     setPublicReplyMessage('Sent! ✅ Check your DMs 📩')
+    setInstagram(emptyInstagramDraft())
     setWhen('now')
     setScheduledDate('')
     setScheduledTime('')
@@ -520,6 +528,11 @@ export default function CreatePostModal({
           linkedinAccount: p === 'linkedin' ? linkedinAccount : null,
           facebookVideoKind: p === 'facebook' && mediaKind === 'video' ? facebookVideoKind : null,
           crosspostGroupId,
+          // Instagram-only, and only on the Instagram sibling when cross-posting. Null (nothing
+          // stored) unless the AI label is ticked or at least one person is tagged.
+          instagram: p === 'instagram' && supportsInstagramOptions
+            ? toInstagramMetadata(instagram, { mediaKind, isCarousel, images })
+            : null,
           // Instagram-only, and only on the Instagram sibling when cross-posting — the other
           // platforms' items must not carry an automation their branch can't honour.
           commentAutomation: commentAutomationActive && p === 'instagram'
@@ -954,6 +967,16 @@ export default function CreatePostModal({
             <label className="label">CTA (optional)</label>
             <input className="input mt-1.5" value={cta} onChange={(e) => setCta(e.target.value)} placeholder="Book a demo" />
           </div>
+
+          {supportsInstagramOptions && (
+            <InstagramOptionsSection
+              value={instagram}
+              onChange={setInstagram}
+              mediaKind={mediaKind}
+              isCarousel={isCarousel}
+              images={images}
+            />
+          )}
 
           {supportsCommentAutomation && (
             <div>

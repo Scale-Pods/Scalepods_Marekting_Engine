@@ -479,6 +479,10 @@ export function ReadyPreviewActions({ item, onDone }: { item: ContentItem; onDon
 
   return (
     <div className="space-y-2 w-full">
+      {/* Written by the publish failure handler when an Instagram "Post now" is rejected. */}
+      {item.platform === 'instagram' && item.error_message?.startsWith('Publish failed:') && (
+        <div className="text-terracotta text-xs">{item.error_message}</div>
+      )}
       <div className="flex gap-2">
         <Button className="flex-1 justify-center !py-2 text-xs" loading={busy === 'now'} onClick={onPostNow} disabled={!PUBLISHING_ENABLED}>
           <Send size={13} /> Post now
@@ -755,6 +759,19 @@ export function ActivityPreviewModal({
                   ? new Date(post.scheduled_time).toLocaleString()
                   : ''}
             </div>
+            {post.platform === 'instagram' && (() => {
+              // Read-only reminder of the Instagram-only options set in the composer.
+              const ig = post.content_items?.metadata?.instagram
+              if (!ig) return null
+              const tagged = (ig.user_tags?.length ?? 0) + Object.values(ig.slide_user_tags ?? {}).reduce((n, t) => n + t.length, 0)
+              if (!ig.ai_generated && !tagged) return null
+              return (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {ig.ai_generated && <Badge tone="blue">AI label</Badge>}
+                  {tagged > 0 && <Badge tone="grey">{tagged} {tagged === 1 ? 'person' : 'people'} tagged</Badge>}
+                </div>
+              )
+            })()}
             {post.error && <div className="text-terracotta text-xs">{post.error}</div>}
             {stuck && !post.error && (
               <div className="text-terracotta text-xs">

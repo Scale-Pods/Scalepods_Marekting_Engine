@@ -121,6 +121,10 @@ export interface ContentItemMetadata {
    *  media id against this item's scheduled_posts.platform_post_id, so it only takes effect after
    *  the post actually publishes and Instagram assigns it a real media id. */
   comment_automation?: CommentAutomation
+  /** Instagram-only publishing options (AI label + native photo tags). Absent on every older post,
+   *  which publishes exactly as before. Read by the n8n Publishing Engine at publish time, so it
+   *  survives scheduling. */
+  instagram?: InstagramOptions
   /** Set when this row represents a real Instagram post that was published outside Growth OS
    *  (tracked after the fact via Settings -> "Track an existing post", see instagramTracking.ts)
    *  rather than composed and published through this app. Purely a UI marker — the comment
@@ -132,6 +136,27 @@ export interface ContentItemMetadata {
   source_signal_id?: string
   source_topic?: string
   source_platform?: string
+}
+
+/** One native Instagram photo tag (the "Tag people" feature — NOT a caption @mention). `x`/`y` are
+ *  0-1 fractions from the image's left/top edge, as Meta's `user_tags` parameter expects. Reels
+ *  only allow a username (no position), so x/y are absent there. */
+export interface InstagramTag {
+  username: string
+  x?: number
+  y?: number
+}
+
+/** Stored under content_items.metadata.instagram; mirrors the parameters of Meta's
+ *  POST /{ig-user-id}/media: `is_ai_generated` (never on carousel slides — the engine only sends
+ *  it on the carousel as a whole) and `user_tags` (single image / Reel, or per carousel slide). */
+export interface InstagramOptions {
+  /** Self-disclosure of AI-generated/altered media. Only ever written as `true`. */
+  ai_generated?: boolean
+  /** Single image (with x/y) or Reel (username only). */
+  user_tags?: InstagramTag[]
+  /** Carousel only: tags for each slide, keyed by slide index ("0", "1", …). */
+  slide_user_tags?: Record<string, InstagramTag[]>
 }
 
 /** Instagram-only today. Meta's Private Replies rules constrain this hard: exactly ONE reply per
@@ -519,6 +544,9 @@ export async function createManualItem(input: {
   /** Per-post comment-to-DM automation (Instagram only). Only written when actually enabled, so a
    *  normal post's metadata looks exactly as it always has. */
   commentAutomation?: CommentAutomation | null
+  /** Instagram-only AI label + photo tags. Only written when something is actually set, so a
+   *  normal post's metadata looks exactly as it always has. */
+  instagram?: InstagramOptions | null
   /** Override for callers that DO have a draft needing human review before it's publishable —
    *  currently AI Studio, whose GPT-written copy + generated image should land in Creative
    *  Review like any other AI draft, not skip straight to "approved." Defaults to 'approved'
@@ -552,6 +580,7 @@ export async function createManualItem(input: {
         ...(input.facebookVideoKind ? { facebook_video_kind: input.facebookVideoKind } : {}),
         ...(input.crosspostGroupId ? { crosspost_group_id: input.crosspostGroupId } : {}),
         ...(input.commentAutomation?.enabled ? { comment_automation: input.commentAutomation } : {}),
+        ...(input.instagram && Object.keys(input.instagram).length ? { instagram: input.instagram } : {}),
       },
     })
     .select()

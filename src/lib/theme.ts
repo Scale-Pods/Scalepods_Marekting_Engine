@@ -99,6 +99,9 @@ export interface ComposerDraft {
    *  have no value here and default to disabled/blank on restore. */
   publicReplyEnabled: boolean
   publicReplyMessage: string
+  /** Instagram AI label + photo tags (see InstagramOptions.tsx). Optional: drafts saved before this
+   *  existed simply have no value and restore as "AI label off, no tags". */
+  instagram?: { aiGenerated: boolean; tagsByUrl: Record<string, { username: string; x: number; y: number }[]>; reelUsers: string[] }
   when: 'now' | 'date'
   scheduledDate: string
   scheduledTime: string
