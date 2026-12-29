@@ -9,7 +9,8 @@ import { Button, Spinner } from './ui'
  * (Meta's native photo tags, `user_tags`). Both map 1:1 onto parameters of Meta's
  * POST /{ig-user-id}/media — see docs/instagram-ai-label-and-tagging-plan.md for what was verified.
  *
- * Tags are NOT caption @mentions; that is a separate feature and is not touched here.
+ * Photo tags and caption @mentions are separate Instagram features. By default the tagged people are
+ * also mentioned at the end of the caption (see lib/instagramMentions.ts); the box can be unticked.
  */
 
 /** Meta allows up to 30 `user_tags` (tested: 31 is rejected). The Instagram app itself stops at 20,
@@ -30,6 +31,8 @@ export interface InstagramDraft {
   tagsByUrl: Record<string, IgTag[]>
   /** Reels support tagging by username only (Meta ignores positions on video). */
   reelUsers: string[]
+  /** Also @mention the tagged people in the caption. Missing (older drafts) means yes. */
+  mentionInCaption?: boolean
 }
 
 export const emptyInstagramDraft = (): InstagramDraft => ({ aiGenerated: false, tagsByUrl: {}, reelUsers: [] })
@@ -65,6 +68,15 @@ export function toInstagramMetadata(
     }
   }
   return Object.keys(out).length ? out : null
+}
+
+/** Who to @mention in the caption: everyone tagged in what will actually be posted, unless the box
+ *  is unticked. */
+export function mentionUsernames(draft: InstagramDraft, ctx: { mediaKind: 'image' | 'video' | 'pdf'; isCarousel: boolean; images: string[] }): string[] {
+  if (draft.mentionInCaption === false) return []
+  const meta = toInstagramMetadata(draft, ctx)
+  const tags = [...(meta?.user_tags ?? []), ...Object.values(meta?.slide_user_tags ?? {}).flat()]
+  return [...new Set(tags.map((t) => t.username))]
 }
 
 /** How many people are tagged across what will actually be posted (for the section summary). */
@@ -363,7 +375,7 @@ export function InstagramOptionsSection({
             <span className="text-muted text-xs">{total ? `${total} tagged` : 'None yet'}</span>
           </div>
           <p className="text-muted text-xs mt-0.5 mb-2">
-            Native Instagram tags on the picture. This is separate from @mentions in the caption. Instagram can't search usernames for us, so type the exact handle (use Verify to confirm a public Business/Creator account).
+            Native Instagram tags on the picture. Instagram can't search usernames for us, so type the exact handle (use Verify to confirm a public Business/Creator account).
           </p>
 
           {mediaKind === 'pdf' ? null : mediaKind === 'video' ? (
@@ -434,6 +446,15 @@ export function InstagramOptionsSection({
                 }}
               />
             </div>
+          )}
+          {total > 0 && (
+            <label className="flex items-start gap-2 cursor-pointer mt-3">
+              <input type="checkbox" className="mt-1" checked={value.mentionInCaption !== false} onChange={(e) => onChange({ ...value, mentionInCaption: e.target.checked })} />
+              <span>
+                <span className="label !mb-0">Also @mention them in the caption</span>
+                <span className="block text-muted text-xs mt-0.5">Adds their @username to the end of the Instagram caption, unless it is already there.</span>
+              </span>
+            </label>
           )}
           <p className="text-muted text-xs mt-2">
             If Instagram can't find a tagged account (private, misspelled or unavailable) the post fails with a clear message — it is never published without your tags.

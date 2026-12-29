@@ -11,7 +11,8 @@ import { PlatformBadge, PlatformMockup, CarouselViewer, PLATFORM_OPTIONS, PLATFO
 import { PostPreviewModal } from './postPreview'
 import AssetUploader from './AssetUploader'
 import { renderPdfPages } from '../lib/pdfPreview'
-import { InstagramOptionsSection, emptyInstagramDraft, toInstagramMetadata, type InstagramDraft } from './InstagramOptions'
+import { InstagramOptionsSection, emptyInstagramDraft, mentionUsernames, toInstagramMetadata, type InstagramDraft } from './InstagramOptions'
+import { captionWithMentions } from '../lib/instagramMentions'
 
 // One flat list of every real half-hour mark the ScalePods · Publishing Scheduler actually polls
 // at (every 30 min) — "12:00 AM".."11:30 PM", 48 entries. A native <input type="time"> (or a
@@ -328,6 +329,11 @@ export default function CreatePostModal({
   // AI label + tag people: feed image, carousel and Reel. Not Stories (Meta doesn't document the AI
   // label for Stories, and Stories are kept out of v1) and not PDFs (LinkedIn-only).
   const supportsInstagramOptions = hasInstagram && postFormat !== 'story' && mediaKind !== 'pdf'
+  // Preview only: what the Instagram caption will look like once tagged people are @mentioned.
+  const withMentions = (text: string) =>
+    activePreviewPlatform === 'instagram' && supportsInstagramOptions
+      ? captionWithMentions(text.trim(), mentionUsernames(instagram, { mediaKind, isCarousel, images }))
+      : text
   // Guards the *adding* direction — without this, checking an incompatible platform while e.g. a
   // carousel is already active wouldn't get dropped by anything (the drop effects below only
   // fire when media/format changes, not when the platform selection changes), so the carousel
@@ -517,7 +523,9 @@ export default function CreatePostModal({
           platform: p,
           contentType,
           title: pCaption.trim() ? pCaption.trim().slice(0, 60) : null,
-          body: pCaption.trim(),
+          body: p === 'instagram' && supportsInstagramOptions
+            ? captionWithMentions(pCaption.trim(), mentionUsernames(instagram, { mediaKind, isCarousel, images }))
+            : pCaption.trim(),
           mediaUrl,
           slides: contentType === 'carousel' ? slides : [],
           hashtags: pHashtags,
@@ -1278,8 +1286,8 @@ export default function CreatePostModal({
                 aspect={postFormat === 'story' ? 9 / 16 : (PLATFORM_ASPECT[activePreviewPlatform] ?? 1)}
                 caption={
                   isMultiPlatform && perPlatformCaption
-                    ? [captionOverrides[activePreviewPlatform]?.caption ?? caption, captionOverrides[activePreviewPlatform]?.hashtagsInput ?? hashtagsInput].filter(Boolean).join('\n\n')
-                    : [caption, hashtags.map((h) => `#${h}`).join(' ')].filter(Boolean).join('\n\n')
+                    ? [withMentions(captionOverrides[activePreviewPlatform]?.caption ?? caption), captionOverrides[activePreviewPlatform]?.hashtagsInput ?? hashtagsInput].filter(Boolean).join('\n\n')
+                    : [withMentions(caption), hashtags.map((h) => `#${h}`).join(' ')].filter(Boolean).join('\n\n')
                 }
                 // PlatformMockup's default "Adjust the crop →" hint is written for MediaEditor,
                 // where there's an actual crop panel next to it. This composer has no crop tool at
