@@ -49,30 +49,18 @@ export function isActivePlatform(platform?: string | null): boolean {
 }
 
 /**
- * Which LinkedIn identity a post goes out as. Values here MUST match the string literals the
- * "LinkedIn Account Router" switch in the ScalePods · Publishing Engine n8n workflow checks
- * for ('hrishikesh' | 'adnan' | 'raunak') — the switch has no fallback branch, so any other
- * value (a stale 'founder2', a typo, etc.) makes the post silently vanish with no error and no
- * publish. Update both together.
+ * Which LinkedIn identity a post goes out as. Values here MUST match the rules of the
+ * "LinkedIn Account Router" switch in the ScalePods · Publishing Engine n8n workflow. A post with
+ * no account, or any other value, stops there with "No connected LinkedIn account is chosen".
+ * The composer always sets one; drafts made elsewhere (AI Studio, Video Studio, review hand-off)
+ * don't, so "Ready to publish" asks for it before publishing.
  *
- * 'hrishikesh' was removed from this list on 2026-09-06 at the user's request, so it can no
- * longer be *picked*. Deliberately FE-only: the router branch and its LinkedIn credential are
- * both still live in n8n, which is what keeps the two already-published posts that carry that
- * value re-publishable. Two things follow from that, and both are real:
- *   1. n8n still DEFAULTS to this account when a post has no `linkedin_account` in its metadata
- *      (`meta.linkedin_account ? meta.linkedin_account : 'hrishikesh'` in its Build Context
- *      node). Anything that calls createManualItem with linkedinAccount: null — AI Studio's
- *      Send to Review does exactly that — therefore still publishes as Hrishikesh. Removing the
- *      option here does NOT stop that; changing the n8n default is a separate, deliberate edit.
- *   2. Re-adding it here alone is enough to bring the option back; no n8n change needed.
+ * A third personal account was disconnected on 2026-12-29. Its old published posts keep their
+ * history but can no longer be edited from the app.
  *
- * "company_page" routes through Buffer as of 2026-09-11 (a 4th LinkedIn Account Router branch in
- * n8n), not native LinkedIn — Community Management API / w_organization_social approval is still
- * pending, so this is the interim path. It converges back into the shared LinkedIn Result node
- * with a Buffer-shaped platform_post_id (prefixed 'buffer:', not a real LinkedIn URN, so
- * Analytics Collector can't pull real engagement for these yet) and throws instead of publishing
- * for linkedin_pdf content (Buffer has no native Document/PDF post type). It's a no-op in
- * practice until the Buffer credential + real channelId are set on that branch in n8n.
+ * "company_page" routes through Buffer (LinkedIn's Community Management API approval is still
+ * pending): its platform_post_id is prefixed 'buffer:', so there is no real engagement data for it,
+ * and Buffer has no native Document/PDF post type.
  */
 export const LINKEDIN_ACCOUNTS: { value: string; label: string }[] = [
   { value: 'adnan', label: "Adnan's LinkedIn Account" },
@@ -86,6 +74,10 @@ export function linkedinAccountName(platform: string, account: string | undefine
   if (platform !== 'linkedin' || !account) return null
   if (account === 'company_page') return 'Page'
   return account.charAt(0).toUpperCase() + account.slice(1)
+}
+
+export function isConnectedLinkedinAccount(account: string | undefined): boolean {
+  return LINKEDIN_ACCOUNTS.some((a) => a.value === account)
 }
 
 export interface ContentSlide {

@@ -4,8 +4,8 @@ import { Eye, X, ChevronLeft, ChevronRight, CheckCircle2, Clock, Loader2, XCircl
 import { PlatformBadge } from './mediaUi'
 import { Badge, Button } from './ui'
 import { useToast, toastMessage } from './Toast'
-import { cancelScheduledPost, editScheduledPost, isStuckPublishing, rescheduleScheduledPost, saveCommentAutomation, triggerPublish, type ScheduledPost } from '../lib/publishing'
-import { PUBLISHING_ENABLED, deleteContentItem, linkedinAccountName, type CommentAutomation, type ContentItem, type ContentSlide } from '../lib/content'
+import { cancelScheduledPost, editScheduledPost, isStuckPublishing, rescheduleScheduledPost, saveLinkedinAccount, saveCommentAutomation, triggerPublish, type ScheduledPost } from '../lib/publishing'
+import { PUBLISHING_ENABLED, deleteContentItem, linkedinAccountName, isConnectedLinkedinAccount, LINKEDIN_ACCOUNTS, type CommentAutomation, type ContentItem, type ContentSlide } from '../lib/content'
 import { renderPdfPages } from '../lib/pdfPreview'
 import { relativeTime } from '../lib/time'
 import AssetUploader from './AssetUploader'
@@ -439,6 +439,13 @@ export function PostPreviewModal({
 export function ReadyPreviewActions({ item, onDone }: { item: ContentItem; onDone: () => void }) {
   const [busy, setBusy] = useState<'now' | 'schedule' | 'delete' | null>(null)
   const toast = useToast()
+  // Keyed by item so stepping to another draft never carries the choice over.
+  const [picked, setPicked] = useState<{ itemId: string; account: string } | null>(null)
+  const needsAccount = item.platform === 'linkedin' && !isConnectedLinkedinAccount(item.metadata?.linkedin_account)
+  const account = picked?.itemId === item.id ? picked.account : ''
+  const waitingForAccount = needsAccount && !account
+  // Buffer (the ScalePods Page route) has no PDF post type.
+  const accountChoices = LINKEDIN_ACCOUNTS.filter((a) => a.value !== 'company_page' || item.content_type !== 'linkedin_pdf')
 
   async function onPostNow() {
     // Call out an existing target date explicitly — "Post now" sits right next to Schedule and
@@ -447,9 +454,11 @@ export function ReadyPreviewActions({ item, onDone }: { item: ContentItem; onDon
     const pending = at && new Date(at).getTime() > Date.now()
       ? `\n\nThis post is scheduled for ${new Date(at).toLocaleString()} — posting now publishes it immediately instead and cancels that.`
       : ''
-    if (!window.confirm(`Post "${item.title}" live to ${item.platform} right now? This is public and cannot be undone.${pending}`)) return
+    const as = linkedinAccountName(item.platform, needsAccount ? account : item.metadata?.linkedin_account)
+    if (!window.confirm(`Post "${item.title}" live to ${item.platform}${as ? ` (${as})` : ''} right now? This is public and cannot be undone.${pending}`)) return
     setBusy('now')
     try {
+      if (needsAccount) await saveLinkedinAccount(item.id, account)
       await triggerPublish(item.id, true)
       toast.info('Publishing… this can take a few seconds.')
       onDone()
@@ -463,6 +472,7 @@ export function ReadyPreviewActions({ item, onDone }: { item: ContentItem; onDon
   async function onSchedule() {
     setBusy('schedule')
     try {
+      if (needsAccount) await saveLinkedinAccount(item.id, account)
       await triggerPublish(item.id, false)
       toast.success('Scheduling… the post will appear under Scheduled shortly.')
       onDone()
@@ -497,11 +507,24 @@ export function ReadyPreviewActions({ item, onDone }: { item: ContentItem; onDon
       {item.platform === 'instagram' && item.error_message?.startsWith('Publish failed:') && (
         <div className="text-terracotta text-xs">{item.error_message}</div>
       )}
+      {needsAccount && (
+        <select
+          className="input !py-1.5 text-xs w-full"
+          value={account}
+          onChange={(e) => setPicked({ itemId: item.id, account: e.target.value })}
+          aria-label="LinkedIn account to post as"
+        >
+          <option value="">Choose a LinkedIn account first</option>
+          {accountChoices.map((a) => (
+            <option key={a.value} value={a.value}>{a.label}</option>
+          ))}
+        </select>
+      )}
       <div className="flex gap-2">
-        <Button className="flex-1 justify-center !py-2 text-xs" loading={busy === 'now'} onClick={onPostNow} disabled={!PUBLISHING_ENABLED}>
+        <Button className="flex-1 justify-center !py-2 text-xs" loading={busy === 'now'} onClick={onPostNow} disabled={!PUBLISHING_ENABLED || waitingForAccount}>
           <Send size={13} /> Post now
         </Button>
-        <Button variant="ghost" className="flex-1 justify-center !py-2 text-xs" loading={busy === 'schedule'} onClick={onSchedule} disabled={!PUBLISHING_ENABLED}>
+        <Button variant="ghost" className="flex-1 justify-center !py-2 text-xs" loading={busy === 'schedule'} onClick={onSchedule} disabled={!PUBLISHING_ENABLED || waitingForAccount}>
           <Clock size={13} /> Schedule
         </Button>
       </div>

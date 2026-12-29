@@ -1039,7 +1039,7 @@ export default function CreatePostModal({
             )}
             {when === 'date' && (
               <p className="text-muted text-xs mt-1.5">
-                Only half-hour marks (e.g. 2:00, 2:30) are pickable — the scheduler that fires this checks for due posts every 30 minutes.
+                Only half-hour marks (e.g. 2:00, 2:30) are pickable, and the post goes out at that time.
                 {scheduledDate === localDateString() && ' For today, only slots from now onward are listed.'}
                 {` Times are in your timezone (${Intl.DateTimeFormat().resolvedOptions().timeZone}).`}
               </p>

@@ -251,7 +251,7 @@ const MANUAL_GROUPS: { section: string; blurb: string; entries: ManualEntry[] }[
         what: 'Where posts actually go live to Instagram, Facebook, LinkedIn and X.',
         steps: [
           '"Ready to publish" lists everything approved and waiting.',
-          'Open a post, then either "Post now" or "Schedule" it for the AI-predicted best time.',
+          'Open a post, then either "Post now" or "Schedule" it for the AI-predicted best time. A LinkedIn draft that has no account yet (for example one made in AI Studio) asks you to choose Adnan, Raunak or the ScalePods Page first.',
           'Watch "Recent activity" for the live status, the link to the published post, and any error message. A scheduled post that\'s been "Publishing…" for over 10 minutes with nothing recorded shows as "Stuck" instead — a sign it likely didn\'t go out; contact support rather than assume it\'s live.',
           'A scheduled post can still be changed before it goes out: open it in Recent activity (or on the Calendar) to "Reschedule" it to a new date and time, "Edit" its text, or "Cancel schedule".',
           'Setting a target date in Create Post: pick the day, then a half-hour time. Past days are greyed out in the date box, and when you pick today only the times still ahead (at least 5 minutes from now) are listed.',

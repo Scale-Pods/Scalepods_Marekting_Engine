@@ -1,5 +1,5 @@
-// One flat list of every real half-hour mark the ScalePods · Publishing Scheduler actually polls
-// at (every 30 min) — "12:00 AM".."11:30 PM", 48 entries. A native <input type="time"> (or a
+// One flat list of every half-hour mark (the ScalePods · Publishing Scheduler checks every 5 min,
+// on the clock, so each is hit exactly) — "12:00 AM".."11:30 PM", 48 entries. A native <input type="time"> (or a
 // native <select>) can't be trusted for this: its `step` only constrains keyboard increments, not
 // what its own popup lists (confirmed live: minutes still showed 00,01,02...), and on
 // Windows/Chrome that popup is an OS-level window that isn't clipped to the browser at all
@@ -9,8 +9,8 @@
 // values stored/compared as 24h "HH:MM" so the rest of the composer's date-math is untouched.
 export const SCHEDULE_TIMES = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0')).flatMap((h) => [`${h}:00`, `${h}:30`])
 
-// A slot has to be at least this far ahead to be offered. The scheduler only wakes on :00/:30, and
-// saving the post takes a few seconds, so a slot 1-2 minutes away could be missed until the next tick.
+// A slot has to be at least this far ahead to be offered. Saving the post takes a few seconds, so a
+// slot 1-2 minutes away could be missed until the next 5-minute tick.
 export const SCHEDULE_LEAD_MS = 5 * 60_000
 
 /** Today as YYYY-MM-DD in the browser's own timezone (not UTC — `toISOString` would flip the

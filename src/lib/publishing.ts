@@ -111,6 +111,17 @@ export async function rescheduleScheduledPost(post: ScheduledPost, at: Date, dat
   if (itemErr) throw itemErr
 }
 
+/** Records which LinkedIn account a draft goes out as; the Publishing Engine reads it from here. */
+export async function saveLinkedinAccount(contentItemId: string, account: string): Promise<void> {
+  const { data: existing, error: fetchErr } = await supabase.from('content_items').select('metadata').eq('id', contentItemId).single()
+  if (fetchErr) throw fetchErr
+  const { error } = await supabase
+    .from('content_items')
+    .update({ metadata: { ...(existing?.metadata ?? {}), linkedin_account: account } })
+    .eq('id', contentItemId)
+  if (error) throw error
+}
+
 /** Fires the Publishing Engine (M9). scheduleNow=true posts immediately; false uses AI best-time scheduling. */
 export async function triggerPublish(itemId: string, scheduleNow: boolean): Promise<void> {
   if (!PUBLISHING_ENABLED) throw new Error('Publishing is disabled (PUBLISHING_ENABLED=false)')

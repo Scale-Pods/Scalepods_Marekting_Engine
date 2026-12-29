@@ -56,6 +56,9 @@ export function editBlockReason(post: ScheduledPost): string | null {
   if (post.platform === 'linkedin' && post.content_items?.metadata?.linkedin_account === 'company_page') {
     return "ScalePods Page posts go out through Buffer, which can't edit a post once it is sent."
   }
+  if (post.platform === 'linkedin' && !['adnan', 'raunak'].includes(post.content_items?.metadata?.linkedin_account ?? '')) {
+    return "This post went out from a LinkedIn account that is no longer connected, so it can't be edited."
+  }
   return null
 }
 
